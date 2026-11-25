@@ -13,6 +13,8 @@ from ga4gh.va_spec.base import (
 from metakb.repository.base import AbstractRepository
 from metakb.restapi.dependencies import get_repository
 from metakb.schemas.api import (
+    AutocompleteEntityType,
+    AutocompleteResponse,
     BatchSearchStatementsResponse,
     SearchStatementsQuery,
     SearchStatementsResponse,
@@ -29,7 +31,7 @@ from metakb.services.search import (
 )
 
 if TYPE_CHECKING:
-    from metakb.normalizers import ViccNormalizers
+    from metakb.core.normalizers import ViccNormalizers
 
 
 search_stmts_summary = (
@@ -50,6 +52,20 @@ limit_description = "The maximum number of results to return. Use for pagination
 
 
 api_router = APIRouter()
+
+
+@api_router.get("/search/autocomplete")
+async def autocomplete(
+    repository: Annotated[AbstractRepository, Depends(get_repository)],
+    q: Annotated[str, Query(description="Prefix to match")],
+    entity_type: Annotated[
+        AutocompleteEntityType | None, Query(description="Entity type filter")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=25)] = 10,
+) -> AutocompleteResponse:
+    """Return matching canonical names and aliases."""
+    suggestions = await repository.autocomplete(q, entity_type, limit)
+    return AutocompleteResponse(suggestions=suggestions)
 
 
 @api_router.get(

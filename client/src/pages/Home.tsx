@@ -1,5 +1,15 @@
 import * as React from 'react'
-import { Box, Button, Link, MenuItem, Select, TextField, Typography } from '@mui/material'
+import {
+  Autocomplete,
+  Box,
+  Button,
+  Chip,
+  Link,
+  MenuItem,
+  Select,
+  TextField,
+  Typography,
+} from '@mui/material'
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch'
 import SearchIcon from '@mui/icons-material/Search'
 import { useNavigate } from 'react-router-dom'
@@ -7,11 +17,40 @@ import { useEffect, useState } from 'react'
 import AutoStoriesIcon from '@mui/icons-material/AutoStories'
 import ContentContainer from '../components/common/ContentContainer'
 
+type GeneSuggestion = {
+  completion: string
+  completion_type: 'canonical' | 'alias'
+  canonical_name: string
+  concept_id: string
+  entity_type: 'gene'
+}
+
+const searchFieldSize = { width: 384, maxWidth: '100%' }
+
+const suggestionContext = (suggestion: GeneSuggestion) => {
+  const { completion_type, canonical_name, concept_id } = suggestion
+  switch (completion_type) {
+    case 'alias':
+      return `Alias for ${canonical_name} · ${concept_id}`
+    case 'canonical':
+      return concept_id
+  }
+}
+
 const HomePage = () => {
   const navigate = useNavigate()
 
   const [searchType, setSearchType] = useState('gene')
   const [searchQuery, setSearchQuery] = useState('')
+  const [selectedGene, setSelectedGene] = useState<GeneSuggestion | null>(null)
+  const [suggestionResult, setSuggestionResult] = useState<{
+    query: string
+    suggestions: GeneSuggestion[]
+  } | null>(null)
+  const prefix = searchQuery.trim()
+  const geneSuggestions =
+    !selectedGene && suggestionResult?.query === prefix ? suggestionResult.suggestions : []
+
   const [stats, setStats] = useState<{
     num_diseases: number
     num_metakb_assertions: number
@@ -21,14 +60,36 @@ const HomePage = () => {
     num_variations: number
   } | null>(null)
 
-  const doSearch = () => {
-    if (!searchQuery.trim()) return
-    navigate(`/search?${searchType}=${encodeURIComponent(searchQuery.trim())}`)
+  const doSearch = (event: React.FormEvent) => {
+    event.preventDefault()
+    const query = selectedGene?.concept_id ?? searchQuery.trim()
+    if (!query) return
+    navigate(`/search?${searchType}=${encodeURIComponent(query)}`)
   }
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') doSearch()
-  }
+  useEffect(() => {
+    if (searchType !== 'gene' || !prefix || selectedGene) return
+
+    const controller = new AbortController()
+    const params = new URLSearchParams({ q: prefix, entity_type: 'gene' })
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/search/autocomplete?${params}`, {
+          signal: controller.signal,
+        })
+        if (!response.ok) return
+        const { suggestions }: { suggestions: GeneSuggestion[] } = await response.json()
+        if (!controller.signal.aborted) setSuggestionResult({ query: prefix, suggestions })
+      } catch {
+        // Keep free-text search available if autocomplete is unavailable.
+      }
+    }, 200)
+
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [prefix, searchType, selectedGene])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -134,23 +195,78 @@ const HomePage = () => {
           )}
 
           <Box id="search-container" mb={10}>
-            <Select
-              value={searchType}
-              onChange={(e) => setSearchType(e.target.value)}
-              label="Search Type"
+            <Box
+              component="form"
+              onSubmit={doSearch}
+              sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}
             >
-              <MenuItem value="gene">Gene</MenuItem>
-              <MenuItem value="variation">Variant</MenuItem>
-            </Select>
-            <TextField
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={onKeyDown}
-            ></TextField>
-            <Button variant="contained" color="secondary" sx={{ marginLeft: 1 }} onClick={doSearch}>
-              <SearchIcon />
-              Search
-            </Button>
+              <Select
+                value={searchType}
+                onChange={(e) => {
+                  setSearchType(e.target.value)
+                  setSuggestionResult(null)
+                  setSelectedGene(null)
+                }}
+                label="Search Type"
+              >
+                <MenuItem value="gene">Gene</MenuItem>
+                <MenuItem value="variation">Variant</MenuItem>
+              </Select>
+              {searchType === 'gene' ? (
+                <Autocomplete
+                  freeSolo
+                  sx={searchFieldSize}
+                  options={geneSuggestions}
+                  value={selectedGene}
+                  inputValue={searchQuery}
+                  getOptionLabel={(option) =>
+                    typeof option === 'string' ? option : option.completion
+                  }
+                  filterOptions={(options) => options}
+                  onInputChange={(_, value, reason) => {
+                    if (reason === 'input' || reason === 'clear') {
+                      if (value.trim() !== prefix) setSuggestionResult(null)
+                      setSearchQuery(value)
+                      setSelectedGene(null)
+                    }
+                  }}
+                  onChange={(_, option) => {
+                    if (option && typeof option !== 'string') {
+                      setSelectedGene(option)
+                      setSearchQuery(option.completion)
+                    }
+                  }}
+                  renderOption={({ key, ...props }, option) => (
+                    <Box component="li" key={key} {...props} sx={{ gap: 1 }}>
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography>{option.completion}</Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          {suggestionContext(option)}
+                        </Typography>
+                      </Box>
+                      <Chip
+                        label={option.entity_type.replace(/^./, (letter) => letter.toUpperCase())}
+                        size="small"
+                        variant="outlined"
+                        sx={{ flexShrink: 0 }}
+                      />
+                    </Box>
+                  )}
+                  renderInput={(params) => <TextField {...params} label="Gene search" />}
+                />
+              ) : (
+                <TextField
+                  label="Variant search"
+                  sx={searchFieldSize}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              )}
+              <Button type="submit" variant="contained" color="secondary">
+                <SearchIcon />
+                Search
+              </Button>
+            </Box>
             <Box id="example-searches" display="flex" mt={1} gap={1}>
               <Typography>Examples: </Typography>
               {searchType === 'gene' && (

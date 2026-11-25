@@ -55,11 +55,30 @@ from metakb.repository.neo4j_models import (
     TherapyGroupNode,
 )
 from metakb.repository.queries import catalog as queries_catalog
+from metakb.schemas.api import AutocompleteEntityType, EntitySuggestion
 
 _logger = logging.getLogger(__name__)
 
 
 CYPHER_PAGE_LIMIT = 999999999
+
+
+_GENE_SUGGESTIONS = (
+    EntitySuggestion(
+        completion="BRAF",
+        completion_type="canonical",
+        canonical_name="BRAF",
+        concept_id="hgnc:1097",
+        entity_type=AutocompleteEntityType.GENE,
+    ),
+    EntitySuggestion(
+        completion="B-RAF1",
+        completion_type="alias",
+        canonical_name="BRAF",
+        concept_id="hgnc:1097",
+        entity_type=AutocompleteEntityType.GENE,
+    ),
+)
 
 
 class Neo4jCredentialsError(Exception):
@@ -882,6 +901,22 @@ class Neo4jRepository(AbstractRepository):
                 for i, item in enumerate(leaf_items):
                     if isinstance(item, str) and item in fetched_map:
                         leaf_items[i] = fetched_map[item]
+
+    async def autocomplete(
+        self, q: str, entity_type: AutocompleteEntityType | None = None, limit: int = 10
+    ) -> list[EntitySuggestion]:
+        """Return matching canonical names and aliases from the autocomplete fixture."""
+        # TODO: Replace the fixture with a parameterized Cypher lookup.
+        prefix = q.strip().casefold()
+        matches = [
+            suggestion
+            for suggestion in _GENE_SUGGESTIONS
+            if prefix
+            and (entity_type is None or suggestion.entity_type == entity_type)
+            and suggestion.completion.casefold().startswith(prefix)
+        ]
+        matches.sort(key=lambda suggestion: suggestion.completion.casefold() != prefix)
+        return matches[:limit]
 
     async def search_statements(
         self,

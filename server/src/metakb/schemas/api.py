@@ -107,6 +107,28 @@ class ServiceMeta(BaseModel):
     )
 
 
+class AutocompleteEntityType(StrEnum):
+    """Entity types supported by autocomplete."""
+
+    GENE = "gene"
+
+
+class EntitySuggestion(BaseModel):
+    """One matched term for a searchable concept."""
+
+    completion: str
+    completion_type: Literal["canonical", "alias"]
+    canonical_name: str
+    concept_id: str
+    entity_type: AutocompleteEntityType
+
+
+class AutocompleteResponse(BaseModel):
+    """Ranked autocomplete matches."""
+
+    suggestions: list[EntitySuggestion]
+
+
 class SearchTermType(StrEnum):
     """Type of term being searched."""
 

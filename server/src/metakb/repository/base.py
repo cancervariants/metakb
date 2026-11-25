@@ -5,6 +5,8 @@ import abc
 from ga4gh.va_spec.base import Statement
 from pydantic import BaseModel
 
+from metakb.schemas.api import AutocompleteEntityType, EntitySuggestion
+
 
 class RepositoryStats(BaseModel):
     """Define structure for reporting entity counts from the DB"""
@@ -35,6 +37,12 @@ class AbstractRepository(abc.ABC):
         :param statement_id: ID of the statement minted by the source
         :return: complete statement if available
         """
+
+    @abc.abstractmethod
+    async def autocomplete(
+        self, q: str, entity_type: AutocompleteEntityType | None = None, limit: int = 10
+    ) -> list[EntitySuggestion]:
+        """Return ranked canonical names and aliases matching the given prefix."""
 
     @abc.abstractmethod
     async def search_statements(
