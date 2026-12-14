@@ -53,6 +53,8 @@ def _update_gene_from_civic_gid(
     gene: MappableConcept, civic_gene: MappableConcept
 ) -> MappableConcept:
     """Add source-provided data (e.g. mappings) onto original normalized entity object"""
+    if gene.mappings is None:
+        gene.mappings = []
     gene.mappings.append(
         ConceptMapping(
             relation=Relation.EXACT_MATCH,
@@ -63,8 +65,21 @@ def _update_gene_from_civic_gid(
             ),
         )
     )
-    if not [e for e in gene.extensions if e.name == "gene_description"]:  # noqa: SIM102
-        if civic_description := civic_gene.get_extensions_by_name("description"):
+    existing_description = next(
+        (e for e in gene.extensions or [] if e.name == "gene_description"), None
+    )
+    if not existing_description:
+        civic_description = next(
+            (
+                e
+                for e in civic_gene.extensions or []
+                if e.name == "description" and isinstance(e.value, str) and e.value
+            ),
+            None,
+        )
+        if civic_description is not None:
+            if gene.extensions is None:
+                gene.extensions = []
             gene.extensions.append(
                 Extension(
                     name="gene_description",
