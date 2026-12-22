@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Box, IconButton, Typography } from '@mui/material'
 import StarIcon from '@mui/icons-material/Star'
 import StarBorderIcon from '@mui/icons-material/StarBorder'
-import FilterAccordion from './FilterAccordion'
+import FilterPopover from './FilterPopover'
 
 export interface StarRatingFilterProps {
   // literal star rating options to select from ('1', '2', etc)
@@ -34,9 +34,9 @@ const StarRatingFilter = ({ selected, setSelected }: StarRatingFilterProps) => {
   }
 
   return (
-    <FilterAccordion
+    <FilterPopover
       title="Star Rating"
-      hasSelection={selected.length > 0}
+      count={selectedThreshold === null ? 0 : 1}
       onClear={() => setSelected([])}
     >
       <Box
@@ -61,11 +61,14 @@ const StarRatingFilter = ({ selected, setSelected }: StarRatingFilterProps) => {
             <IconButton
               key={rating}
               size="small"
-              aria-label={`Filter by ${rating}`}
+              aria-label={`Filter by ${rating} stars and up`}
+              aria-pressed={selectedThreshold === numericRating}
               onMouseEnter={() => setHoveredRating(rating)}
               onFocus={() => setHoveredRating(rating)}
               onClick={() => selectMinimumRating(rating)}
               sx={{
+                // The icon is replaced on hover. Keep the button as the click target.
+                '& svg': { pointerEvents: 'none' },
                 color: isHoverPreview
                   ? 'text.secondary'
                   : isActive
@@ -79,7 +82,7 @@ const StarRatingFilter = ({ selected, setSelected }: StarRatingFilterProps) => {
         })}
         <Typography sx={{ transform: 'translate(5px, 1px)' }}>& up</Typography>
       </Box>
-    </FilterAccordion>
+    </FilterPopover>
   )
 }
 

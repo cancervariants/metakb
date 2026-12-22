@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { FormGroup, FormControlLabel, Checkbox, Button, TextField } from '@mui/material'
-import FilterAccordion from './FilterAccordion'
+import { FormGroup, FormControlLabel, Checkbox, Typography, TextField } from '@mui/material'
+import FilterPopover from './FilterPopover'
 
 export interface ChecklistFilterProps<T> {
   // title of filter section
@@ -17,7 +17,18 @@ export interface ChecklistFilterProps<T> {
   setSelected: (values: string[]) => void
 }
 
-const ChecklistFilter = <T,>({
+const ChecklistFilter = <T,>(props: ChecklistFilterProps<T>) => (
+  <FilterPopover
+    title={props.title}
+    count={props.selected.length}
+    onClear={() => props.setSelected([])}
+  >
+    <ChecklistOptions {...props} />
+  </FilterPopover>
+)
+
+// Mount the search field with the popover so reopening starts with the full list.
+const ChecklistOptions = <T,>({
   title,
   options,
   getOptionId,
@@ -25,17 +36,13 @@ const ChecklistFilter = <T,>({
   selected,
   setSelected,
 }: ChecklistFilterProps<T>) => {
-  // we only show the top 5 filters at a time, so this tracks if the user clicked a button to show all or not
-  const [showMore, setShowMore] = useState(false)
   const [search, setSearch] = useState('')
 
-  const maxVisible = 5
+  const showSearch = options.length > 5
 
   const filteredOptions = options.filter((opt) =>
-    getOptionLabel(opt).toLowerCase().includes(search.toLowerCase()),
+    getOptionLabel(opt).toLowerCase().includes(search.trim().toLowerCase()),
   )
-
-  const visibleOptions = showMore ? filteredOptions : filteredOptions.slice(0, maxVisible)
 
   const toggleOption = (option: T, checked: boolean) => {
     const id = getOptionId(option)
@@ -44,25 +51,23 @@ const ChecklistFilter = <T,>({
   }
 
   return (
-    <FilterAccordion
-      title={title}
-      hasSelection={selected.length > 0}
-      onClear={() => setSelected([])}
-    >
-      {/* Search box if more than 5 options */}
-      {options.length > maxVisible && (
+    <>
+      {showSearch && (
         <TextField
           size="small"
+          type="search"
+          autoFocus
+          slotProps={{ htmlInput: { 'aria-label': 'Search ' + title.toLowerCase() } }}
           placeholder={`Search ${title.toLowerCase()}...`}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           fullWidth
-          sx={{ mb: 1 }}
+          sx={{ mb: 1, position: 'sticky', top: 0, bgcolor: 'background.paper', zIndex: 1 }}
         />
       )}
 
       <FormGroup>
-        {visibleOptions.map((opt) => (
+        {filteredOptions.map((opt) => (
           <FormControlLabel
             key={getOptionId(opt)}
             control={
@@ -76,12 +81,12 @@ const ChecklistFilter = <T,>({
         ))}
       </FormGroup>
 
-      {filteredOptions.length > maxVisible && (
-        <Button size="small" onClick={() => setShowMore(!showMore)}>
-          {showMore ? 'Show less' : 'Show more'}
-        </Button>
+      {filteredOptions.length === 0 && (
+        <Typography variant="body2" color="text.secondary">
+          No matching options
+        </Typography>
       )}
-    </FilterAccordion>
+    </>
   )
 }
 

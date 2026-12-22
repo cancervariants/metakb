@@ -15,6 +15,7 @@ export default function ContentContainer(props: BoxProps) {
       {...props}
       sx={{
         width: '100%',
+        boxSizing: 'border-box',
         maxWidth: 1350,
         mx: 'auto',
         px: 3,

@@ -34,12 +34,15 @@ const Footer = () => {
     >
       <ContentContainer>
         <Box
-          px={3}
+          px={{ xs: 0, md: 3 }}
           sx={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: 4,
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: 'repeat(2, minmax(0, 1fr))',
+              md: 'repeat(4, minmax(0, 1fr))',
+            },
+            gap: { xs: 2, md: 4 },
+            overflowWrap: 'anywhere',
           }}
         >
           {/* Column 1: Application meta */}

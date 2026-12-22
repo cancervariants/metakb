@@ -1,6 +1,6 @@
 import { Box, Checkbox, FormControlLabel } from '@mui/material'
 import { AGE_OF_ONSET_TERMS, getParentIds, getTermAndChildrenIds } from '../../utils/ageOfOnset'
-import FilterAccordion from './FilterAccordion'
+import FilterPopover from './FilterPopover'
 
 export type AgeOfOnsetSelection = {
   conceptIds: string[]
@@ -74,8 +74,6 @@ const AgeOfOnsetFilter = ({ options, value, onChange }: AgeOfOnsetFilterProps) =
   const specifiedIndeterminate =
     visibleConceptIds.some((id) => conceptIds.includes(id)) && !specifiedChecked
 
-  const hasSelection = conceptIds.length > 0 || includeNotSpecified
-
   const renderTerm = (termId: string, depth = 0) => {
     if (!branchHasOptions(termId)) {
       return null
@@ -113,9 +111,9 @@ const AgeOfOnsetFilter = ({ options, value, onChange }: AgeOfOnsetFilterProps) =
   }
 
   return (
-    <FilterAccordion
+    <FilterPopover
       title="Age of Onset"
-      hasSelection={hasSelection}
+      count={conceptIds.length + Number(includeNotSpecified)}
       onClear={() => onChange({ conceptIds: [], includeNotSpecified: false })}
     >
       {visibleRootIds.length > 0 && (
@@ -144,7 +142,7 @@ const AgeOfOnsetFilter = ({ options, value, onChange }: AgeOfOnsetFilterProps) =
         }
         label="Age of onset not specified"
       />
-    </FilterAccordion>
+    </FilterPopover>
   )
 }
 

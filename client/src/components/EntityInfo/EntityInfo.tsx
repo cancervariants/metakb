@@ -13,11 +13,13 @@ export const InfoRow = ({ label, children, show = true }: InfoRowProps) => {
   if (!show) return null
 
   return (
-    <Box display="flex">
+    <Box display="flex" flexDirection={{ xs: 'column', sm: 'row' }}>
       <Box sx={{ width: 170, flexShrink: 0 }}>
         <Typography fontWeight="bold">{label}</Typography>
       </Box>
-      <Box flex={1}>{children}</Box>
+      <Box flex={1} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        {children}
+      </Box>
     </Box>
   )
 }
