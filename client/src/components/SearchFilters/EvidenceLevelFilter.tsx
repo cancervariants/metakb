@@ -1,5 +1,5 @@
 import { Box, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
-import FilterAccordion from './FilterAccordion'
+import FilterPopover from './FilterPopover'
 
 export interface EvidenceLevelFilterProps {
   // literal evidence level options to select from ('A', 'B', etc)
@@ -14,11 +14,7 @@ const LEVELS = ['A', 'B', 'C', 'D']
 
 const EvidenceLevelFilter = ({ options, selected, setSelected }: EvidenceLevelFilterProps) => {
   return (
-    <FilterAccordion
-      title="Evidence Level"
-      hasSelection={selected.length > 0}
-      onClear={() => setSelected([])}
-    >
+    <FilterPopover title="Evidence Level" count={selected.length} onClear={() => setSelected([])}>
       <Box display="flex" alignItems="center" justifyContent="center" paddingTop="8px">
         <ToggleButtonGroup
           value={selected}
@@ -31,7 +27,7 @@ const EvidenceLevelFilter = ({ options, selected, setSelected }: EvidenceLevelFi
           ))}
         </ToggleButtonGroup>
       </Box>
-    </FilterAccordion>
+    </FilterPopover>
   )
 }
 

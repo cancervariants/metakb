@@ -41,48 +41,41 @@ const codeFromDiseaseId = (id: string | null | undefined): string | null => {
   return match ? normalizeCode(match[1]) : null
 }
 
-const buildTissueIndex = (root: OncoTreeNode): Map<string, OncoTreeTissue> => {
-  const index = new Map<string, OncoTreeTissue>()
+// Retain the path behind each existing tissue mapping for drill-down and search.
+const buildPathIndex = (root: OncoTreeNode) => {
+  const index = new Map<string, OncoTreeTissue[]>()
 
-  const visit = (node: OncoTreeNode, tissue: OncoTreeTissue | null) => {
-    const nextTissue =
-      node.code === root.code
-        ? null
-        : (tissue ?? {
-            code: node.code,
-            name: node.name,
-          })
-
-    if (nextTissue) index.set(node.code.toUpperCase(), nextTissue)
-
-    Object.values(node.children).forEach((child) => visit(child, nextTissue))
+  const visit = (node: OncoTreeNode, parents: OncoTreeTissue[]) => {
+    const path = [...parents, { code: node.code, name: node.name }]
+    index.set(node.code.toUpperCase(), path)
+    Object.values(node.children).forEach((child) => visit(child, path))
   }
 
-  visit(root, null)
+  Object.values(root.children).forEach((node) => visit(node, []))
   return index
 }
 
-const root = oncotree.TISSUE as OncoTreeNode
-const tissueByOncoTreeCode = buildTissueIndex(root)
+const pathByCode = buildPathIndex(oncotree.TISSUE as OncoTreeNode)
 
-/**
- * Return every top-level OncoTree tissue represented by a disease concept.
- * Direct OncoTree disease IDs, primary codings, and any OncoTree mapping are eligible.
- */
-export const getDiseaseTissues = (disease: MappableConcept): OncoTreeTissue[] => {
-  const codes = [
+/** Resolve direct IDs, primary codings and all mappings, including broad matches. */
+export const getDiseasePaths = (disease: MappableConcept): OncoTreeTissue[][] => {
+  const codes = new Set([
     codeFromDiseaseId(disease.id),
     disease.primaryCoding ? codeFromCoding(disease.primaryCoding) : null,
     ...(disease.mappings ?? []).map((mapping) => codeFromCoding(mapping.coding)),
-  ]
+  ])
 
-  const tissues = new Map<string, OncoTreeTissue>()
+  const paths: OncoTreeTissue[][] = []
   codes.forEach((code) => {
-    if (!code) return
-    const tissue = tissueByOncoTreeCode.get(code)
-    if (tissue) tissues.set(tissue.code, tissue)
+    const path = code && pathByCode.get(code)
+    if (path) paths.push(path)
   })
+  return paths
+}
 
+export const getDiseaseTissues = (disease: MappableConcept): OncoTreeTissue[] => {
+  const tissues = new Map<string, OncoTreeTissue>()
+  getDiseasePaths(disease).forEach(([tissue]) => tissues.set(tissue.code, tissue))
   return Array.from(tissues.values())
 }
 

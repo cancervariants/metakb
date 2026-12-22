@@ -4,6 +4,7 @@ import {
   diseaseMatchesTissues,
   getAvailableDiseaseTissues,
   getDiseaseTissueGroups,
+  getDiseasePaths,
   getDiseaseTissues,
 } from './oncotree'
 
@@ -13,6 +14,33 @@ const disease = (overrides: Partial<MappableConcept>): MappableConcept => ({
 })
 
 describe('OncoTree disease resolution', () => {
+  it('retains all intermediate labels and codes behind a disease', () => {
+    expect(getDiseasePaths(disease({ id: 'metakb.disease:oncotree_LUAD' }))).toEqual([
+      [
+        { code: 'LUNG', name: 'Lung' },
+        { code: 'NSCLC', name: 'Non-Small Cell Lung Cancer' },
+        { code: 'LUAD', name: 'Lung Adenocarcinoma' },
+      ],
+    ])
+  })
+
+  it('keeps different paths for a shared term and deduplicates equivalent codings', () => {
+    const mapped = disease({
+      id: 'metakb.disease:oncotree_LUAD',
+      primaryCoding: { code: 'luad', system: 'https://oncotree.mskcc.org/' },
+      mappings: [
+        { relation: 'broadMatch', coding: { code: 'LUNG', system: 'https://oncotree.mskcc.org/' } },
+        { relation: 'exactMatch', coding: { code: 'MEL', system: 'https://oncotree.mskcc.org/' } },
+      ],
+    })
+    expect(getDiseasePaths(mapped).map((path) => path.map((node) => node.code))).toEqual([
+      ['LUNG', 'NSCLC', 'LUAD'],
+      ['LUNG'],
+      ['SKIN', 'MEL'],
+    ])
+    expect(getDiseaseTissues(mapped).map((group) => group.code)).toEqual(['LUNG', 'SKIN'])
+  })
+
   it('resolves a direct MetaKB OncoTree disease ID to its root tissue', () => {
     expect(getDiseaseTissues(disease({ id: 'metakb.disease:oncotree_HGNEC' }))).toEqual([
       { code: 'BOWEL', name: 'Bowel' },

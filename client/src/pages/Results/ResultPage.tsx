@@ -1,16 +1,6 @@
 import * as React from 'react'
 import { useEffect, useMemo, useState } from 'react'
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  Stack,
-  Tab,
-  Tabs,
-  Typography,
-} from '@mui/material'
+import { Alert, Box, CircularProgress, Stack, Tab, Tabs, Typography } from '@mui/material'
 import { useSearchParams } from 'react-router-dom'
 import ResultTable from '../../components/ResultTable/ResultTable'
 import {
@@ -34,7 +24,8 @@ import StarRatingFilter from '../../components/SearchFilters/StarRatingFilter'
 import AgeOfOnsetFilter, {
   AgeOfOnsetSelection,
 } from '../../components/SearchFilters/AgeOfOnsetFilter'
-import { getTermAndChildrenIds } from '../../utils/ageOfOnset'
+import ActiveFilters from '../../components/SearchFilters/ActiveFilters'
+import { AGE_OF_ONSET_TERMS, getTermAndChildrenIds } from '../../utils/ageOfOnset'
 import EvidenceLevelFilter from '../../components/SearchFilters/EvidenceLevelFilter'
 
 type SearchType = 'gene' | 'variation'
@@ -53,13 +44,14 @@ type EntityOption = { id: string; name?: string | null }
 const getEntityLabel = (entity: EntityOption): string => entity.name ?? entity.id
 
 type EntityState =
-  | { type: 'gene'; data: MappableConcept }
-  | { type: 'variation'; data: CategoricalVariant }
-  | null
+  { type: 'gene'; data: MappableConcept } | { type: 'variation'; data: CategoricalVariant } | null
 
 const ResultPage = () => {
   const [params] = useSearchParams()
+  return <SearchResults key={params.toString()} params={params} />
+}
 
+const SearchResults = ({ params }: { params: URLSearchParams }) => {
   const [results, setResults] = React.useState<EvidenceBuckets>({
     prognostic: [],
     diagnostic: [],
@@ -77,7 +69,6 @@ const ResultPage = () => {
   const typeFromUrl: SearchType | null = urlHasGene ? 'gene' : urlHasVariation ? 'variation' : null
   const queryFromUrl = typeFromUrl ? (params.get(typeFromUrl) ?? '') : ''
 
-  const [searchQuery, setSearchQuery] = useState<string>(queryFromUrl)
   const [loading, setLoading] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
   const [selectedVariants, setSelectedVariants] = useState<string[]>([])
@@ -110,6 +101,8 @@ const ResultPage = () => {
   }
 
   const filteredResults = filteredByTab[activeTab]
+  // Keep every disease available while counting only rows that pass the other facets.
+  const eligibleDiseaseRows = applyFilters(results[activeTab], { ...selectedFilters, diseases: [] })
 
   const sortedResults = useMemo(() => {
     const variantCounts = buildCountMap(filteredResults, 'variant_name')
@@ -220,18 +213,13 @@ const ResultPage = () => {
     // Only re-run when URL-derived values change:
   }, [typeFromUrl, queryFromUrl])
 
-  // Keep the controls in sync if the user lands directly on /search?gene=TP53
   useEffect(() => {
-    setSearchQuery(queryFromUrl)
-  }, [queryFromUrl])
-
-  useEffect(() => {
-    if (searchQuery) {
-      document.title = `${TAB_LABELS[activeTab]} results for "${searchQuery}" | MetaKB Jr.`
+    if (queryFromUrl) {
+      document.title = `${TAB_LABELS[activeTab]} results for "${queryFromUrl}" | MetaKB Jr.`
     } else {
       document.title = 'MetaKB Jr.'
     }
-  }, [activeTab, searchQuery])
+  }, [activeTab, queryFromUrl])
 
   const variantOptions = buildEntityFilterOptions(
     results[activeTab].flatMap((result) => (result.variant ? [result.variant] : [])),
@@ -312,18 +300,36 @@ const ResultPage = () => {
     ...selectedAgesOfOnset.conceptIds.map((conceptId) => ({
       type: 'age_of_onset',
       value: conceptId,
-      label: conceptId,
+      label: AGE_OF_ONSET_TERMS[conceptId]?.name ?? conceptId,
     })),
     ...(selectedAgesOfOnset.includeNotSpecified
-      ? [{ type: 'age_of_onset_not_specified', value: 'not_specified', label: 'not_specified' }]
+      ? [
+          {
+            type: 'age_of_onset_not_specified',
+            value: 'not_specified',
+            label: 'Age of onset not specified',
+          },
+        ]
       : []),
     ...selectedTherapies.map((t) => ({
       type: 'therapy',
       value: t,
       label: entityLabels.therapies.get(t) ?? t,
     })),
-    ...selectedEvidenceLevels.map((e) => ({ type: 'evidence_level', value: e, label: e })),
-    ...selectedStarRatings.map((s) => ({ type: 'star_rating', value: s, label: s })),
+    ...selectedEvidenceLevels.map((e) => ({
+      type: 'evidence_level',
+      value: e,
+      label: 'Level ' + e,
+    })),
+    ...(selectedStarRatings.length
+      ? [
+          {
+            type: 'star_rating',
+            value: 'minimum',
+            label: Math.min(...selectedStarRatings.map(Number)) + '★ & up',
+          },
+        ]
+      : []),
     ...selectedSignificance.map((s) => ({ type: 'significance', value: s, label: s })),
     ...selectedSources.map((src) => ({ type: 'source', value: src, label: src })),
   ]
@@ -362,7 +368,7 @@ const ResultPage = () => {
         break
 
       case 'star_rating':
-        setSelectedStarRatings((prev) => prev.filter((s) => s !== filter.value))
+        setSelectedStarRatings([])
         break
 
       case 'significance':
@@ -379,31 +385,42 @@ const ResultPage = () => {
   const hasFilteredResults = filteredResults.length > 0
 
   return (
-    <ContentContainer>
-      <Box id="result-page-container" my={5}>
+    <ContentContainer sx={{ px: { xs: 1.5, md: 3 } }}>
+      <Box id="result-page-container" my={{ xs: 2, md: 4 }}>
         {loading && <CircularProgress />}
         {error && <Alert severity="error">{error}</Alert>}
         {!loading && !error && (
           <Box>
             <Box
               id="results-info-container"
-              sx={{ backgroundColor: 'white', padding: '35px', borderRadius: 2 }}
+              sx={{ backgroundColor: 'white', p: { xs: 2, md: 4 }, borderRadius: 2 }}
             >
               {entityState?.type === 'gene' && (
-                <GeneInfo data={entityState.data} searchTerm={searchQuery} />
+                <GeneInfo data={entityState.data} searchTerm={queryFromUrl} />
               )}
               {entityState?.type === 'variation' && (
-                <VariationInfo data={entityState.data} searchTerm={searchQuery} />
+                <VariationInfo data={entityState.data} searchTerm={queryFromUrl} />
               )}{' '}
             </Box>
             <Box
               id="results-table-container"
-              sx={{ backgroundColor: 'white', padding: '35px', borderRadius: 2, marginTop: 2 }}
+              sx={{ backgroundColor: 'white', p: { xs: 2, md: 4 }, borderRadius: 2, marginTop: 2 }}
             >
               <Tabs
+                variant="scrollable"
+                scrollButtons="auto"
+                allowScrollButtonsMobile
                 onChange={(_, value) => setActiveTab(value)}
                 value={activeTab}
-                sx={{ marginBottom: 2 }}
+                sx={{
+                  mb: 2,
+                  '& .MuiTab-root': {
+                    textTransform: 'none',
+                    minWidth: 0,
+                    px: { xs: 1, sm: 2 },
+                    fontSize: { xs: 12, sm: 14 },
+                  },
+                }}
               >
                 <Tab
                   label={`Therapeutic Response (${filteredByTab.therapeutic.length})`}
@@ -427,31 +444,31 @@ const ResultPage = () => {
                 </Typography>
               </Box>
               {hasInitialResults ? (
-                <Box display="flex">
-                  <Box id="filter-container" sx={{ borderRight: '1px solid #ddd' }}>
-                    <Box width={250} paddingRight={2}>
-                      <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-                        <strong>Filters</strong>
-                        <Button variant="outlined" size="small" onClick={clearAllFilters}>
-                          clear all
-                        </Button>
-                      </Box>
-                      <Box id="active-filters">
-                        {activeFilters.length > 0 && (
-                          <Stack direction="row" flexWrap="wrap">
-                            {activeFilters.map((f) => (
-                              <Chip
-                                key={`${f.type}-${f.value}`}
-                                label={f.label}
-                                onDelete={() => removeFilter(f)}
-                                color="primary"
-                                variant="outlined"
-                              />
-                            ))}
-                          </Stack>
-                        )}
-                      </Box>
-                      <hr />
+                <>
+                  <Box
+                    id="filter-container"
+                    component="section"
+                    aria-label="Filters"
+                    sx={{ mb: 3, pb: 2, borderBottom: '1px solid', borderColor: 'divider' }}
+                  >
+                    <Stack
+                      direction="row"
+                      flexWrap="wrap"
+                      gap={1}
+                      alignItems="center"
+                      sx={{
+                        display: { xs: 'grid', sm: 'flex' },
+                        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                        '& > button': { height: { xs: '100%', sm: 'auto' } },
+                      }}
+                    >
+                      <DiseaseFilter
+                        diseases={diseaseOptions}
+                        labels={entityLabels.diseases}
+                        eligibleRows={eligibleDiseaseRows}
+                        selected={selectedDiseases}
+                        onChange={setSelectedDiseases}
+                      />
                       <ChecklistFilter
                         title="Variant"
                         options={variantOptions}
@@ -460,47 +477,31 @@ const ResultPage = () => {
                         selected={selectedVariants}
                         setSelected={setSelectedVariants}
                       />
-                      <hr />
-                      <DiseaseFilter
-                        diseases={diseaseOptions}
-                        selected={selectedDiseases}
-                        onChange={setSelectedDiseases}
-                      />
-                      <hr />
+                      {activeTab === 'therapeutic' && (
+                        <ChecklistFilter
+                          title="Therapy"
+                          options={therapyOptions}
+                          getOptionId={(option) => option.id}
+                          getOptionLabel={getEntityLabel}
+                          selected={selectedTherapies}
+                          setSelected={setSelectedTherapies}
+                        />
+                      )}
                       <AgeOfOnsetFilter
                         options={ageOfOnsetOptions}
                         value={selectedAgesOfOnset}
                         onChange={setSelectedAgesOfOnset}
                       />
-                      <hr />
-                      <>
-                        {activeTab === 'therapeutic' && (
-                          <>
-                            <ChecklistFilter
-                              title="Therapy"
-                              options={therapyOptions}
-                              getOptionId={(option) => option.id}
-                              getOptionLabel={getEntityLabel}
-                              selected={selectedTherapies}
-                              setSelected={setSelectedTherapies}
-                            />
-                            <hr></hr>
-                          </>
-                        )}
-                      </>
-
                       <EvidenceLevelFilter
                         options={evidenceLevelOptions}
                         selected={selectedEvidenceLevels}
                         setSelected={setSelectedEvidenceLevels}
                       />
-                      <hr />
                       <StarRatingFilter
                         options={starRatingOptions}
                         selected={selectedStarRatings}
                         setSelected={setSelectedStarRatings}
                       />
-                      <hr />
                       <ChecklistFilter
                         title="Significance"
                         options={significanceOptions}
@@ -509,7 +510,6 @@ const ResultPage = () => {
                         selected={selectedSignificance}
                         setSelected={setSelectedSignificance}
                       />
-                      <hr />
                       <ChecklistFilter
                         title="Source"
                         options={sourceOptions}
@@ -518,15 +518,22 @@ const ResultPage = () => {
                         selected={selectedSources}
                         setSelected={setSelectedSources}
                       />
-                    </Box>
+                    </Stack>
+                    {activeFilters.length > 0 && (
+                      <ActiveFilters
+                        filters={activeFilters}
+                        onRemove={removeFilter}
+                        onClear={clearAllFilters}
+                      />
+                    )}
                   </Box>
-                  <Box id="results" width="100%" p={2}>
+                  <Box id="results" width="100%">
                     {hasFilteredResults ? (
                       <>
                         <Box
                           sx={{
                             display: 'grid',
-                            gridTemplateColumns: `repeat(auto-fit, minmax(${CHART_MIN_WIDTH}px, 1fr))`,
+                            gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${CHART_MIN_WIDTH}px), 1fr))`,
                             gap: 2,
                             alignItems: 'start',
                             mb: 2,
@@ -543,15 +550,19 @@ const ResultPage = () => {
                             <StarRatingHistogram data={filteredResults} />
                           </Box>
                         </Box>
-                        <ResultTable results={sortedResults} resultType={activeTab} />
+                        <Box sx={{ overflowX: 'auto' }}>
+                          <ResultTable
+                            key={JSON.stringify([activeTab, selectedFilters])}
+                            results={sortedResults}
+                            resultType={activeTab}
+                          />
+                        </Box>
                       </>
                     ) : (
-                      <Alert severity="info" sx={{ width: '100%' }}>
-                        No results match your current filters.
-                      </Alert>
+                      <Alert severity="info">No results match your current filters.</Alert>
                     )}
                   </Box>
-                </Box>
+                </>
               ) : (
                 <Alert severity="info">No results were found for your query.</Alert>
               )}
